@@ -13,13 +13,19 @@ type Agent struct {
 
 // Agent security keys
 type AgentKey struct {
-	ID                int       `db:"id"`
-	AgentID           int       `db:"agent_id"`       // references agents.id
-	IdentityToken     string    `db:"identity_token"` // UNIQUE
-	SignatureSecret   string    `db:"signature_secret"`
-	FingerprintSHA256 string    `db:"fingerprint_sha256"` // UNIQUE
-	CreatedAt         time.Time `db:"created_at"`
-	UpdatedAt         time.Time `db:"updated_at"` // in case of rotation
+	ID                int        `db:"id"`
+	AgentID           int        `db:"agent_id"`           // references agents.id
+	Version           int        `db:"version"`            // key version for smooth transitions
+	IdentityToken     string     `db:"identity_token"`     // UNIQUE, encrypted
+	SignatureSecret   string     `db:"signature_secret"`   // encrypted
+	FingerprintSHA256 string     `db:"fingerprint_sha256"` // UNIQUE
+	EncryptedKey      string     `db:"encrypted_key"`      // 256-bit key encrypted with master key
+	KeyHash           string     `db:"key_hash"`           // SHA256 hash of the key for integrity
+	IsActive          bool       `db:"is_active"`          // for key rotation
+	ExpiresAt         time.Time  `db:"expires_at"`         // 24-hour rotation
+	CreatedAt         time.Time  `db:"created_at"`
+	UpdatedAt         time.Time  `db:"updated_at"`
+	RevokedAt         *time.Time `db:"revoked_at"` // for emergency revocation
 }
 
 // Agent certificates (PKI)

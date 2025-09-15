@@ -3,10 +3,13 @@ package server
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/pprof" // NEW
 
 	"ultahost-ai-gateway/internal/api"
+	"ultahost-ai-gateway/internal/pkg/db"
+	"ultahost-ai-gateway/internal/pkg/keymanager"
 	"ultahost-ai-gateway/internal/websocket"
 
 	"github.com/gin-gonic/gin"
@@ -14,15 +17,34 @@ import (
 )
 
 func RegisterRoutes(r *gin.Engine) {
+	// Initialize key manager
+	km, err := keymanager.NewKeyManager(db.DB)
+	if err != nil {
+		log.Printf("Failed to initialize key manager: %v", err)
+	}
+	keyAPI := api.NewKeyManagementAPI(km)
 
 	// Agent connect / register
 	r.GET("/agent/connect", websocket.HandleAgentWebSocket)
-	r.POST("/agent/register", api.InstallTokenMiddleware(), api.HandleAgentRegister)
 
-	// Auth-protected
+	// Secure agent registration endpoint
+	r.POST("/api/v1/agents/register", api.HandleSecureAgentRegister)
+
+	// Key management endpoints (protected)
 	r.Use(api.AuthMiddleware())
 	r.POST("/chat", api.HandleChat)
 	r.POST("/agent/enable", api.HandleEnableUltaAI)
+
+	// Key management routes
+	keyRoutes := r.Group("/keys")
+	{
+		keyRoutes.POST("/rotate", keyAPI.HandleRotateKey)
+		keyRoutes.POST("/revoke", keyAPI.HandleEmergencyRevoke)
+		keyRoutes.GET("/:agent_id/:version", keyAPI.HandleGetKey)
+		keyRoutes.GET("/:agent_id/status", keyAPI.HandleGetKeyStatus)
+		keyRoutes.GET("/suspicious", keyAPI.HandleGetSuspiciousActivities)
+		keyRoutes.GET("/operations", keyAPI.HandleGetKeyOperations)
+	}
 
 	// Message routing by agent ID
 	r.POST("/agents/:vpsId/send", func(c *gin.Context) {

@@ -8,9 +8,11 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"log"
 	"math/big"
+	"os"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -81,4 +83,16 @@ func SignWithHMAC(message, base64Key string) (string, error) {
 	h := hmac.New(sha256.New, key)
 	h.Write([]byte(message))
 	return base64.StdEncoding.EncodeToString(h.Sum(nil)), nil
+}
+
+// GenerateSecret creates a random hex string of given length (in bytes → hex string is 2x length)
+func GenerateSecret(length int) string {
+	bytes := make([]byte, length)
+	_, _ = rand.Read(bytes) // ignoring error intentionally, safe here
+	return hex.EncodeToString(bytes)
+}
+
+// ReadFile reads a file and returns its contents
+func ReadFile(filename string) ([]byte, error) {
+	return os.ReadFile(filename)
 }

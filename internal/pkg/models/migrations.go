@@ -60,10 +60,17 @@ func MigrateAgentTables() error {
 		`CREATE TABLE IF NOT EXISTS agent_keys (
 			id SERIAL PRIMARY KEY,
 			agent_id INT REFERENCES agents(id) ON DELETE CASCADE,
+			version INT NOT NULL DEFAULT 1,
 			identity_token TEXT UNIQUE NOT NULL,
 			signature_secret TEXT NOT NULL,
-			fingerprint_sha256 TEXT NOT NULL,
-			created_at TIMESTAMP DEFAULT NOW()
+			fingerprint_sha256 TEXT UNIQUE NOT NULL,
+			encrypted_key TEXT NOT NULL,
+			key_hash TEXT NOT NULL,
+			is_active BOOLEAN DEFAULT TRUE,
+			expires_at TIMESTAMP NOT NULL,
+			created_at TIMESTAMP DEFAULT NOW(),
+			updated_at TIMESTAMP DEFAULT NOW(),
+			revoked_at TIMESTAMP
 		)`,
 		`CREATE TABLE IF NOT EXISTS agent_certificates (
 			id SERIAL PRIMARY KEY,
@@ -79,12 +86,48 @@ func MigrateAgentTables() error {
 			last_seen TIMESTAMP,
 			created_at TIMESTAMP DEFAULT NOW()
 		)`,
+		`CREATE TABLE IF NOT EXISTS key_operation_logs (
+			id SERIAL PRIMARY KEY,
+			agent_id INT REFERENCES agents(id) ON DELETE CASCADE,
+			key_version INT NOT NULL,
+			operation TEXT NOT NULL,
+			ip_address INET,
+			user_agent TEXT,
+			success BOOLEAN NOT NULL,
+			error_msg TEXT,
+			metadata JSONB,
+			created_at TIMESTAMP DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS suspicious_activities (
+			id SERIAL PRIMARY KEY,
+			agent_id INT REFERENCES agents(id) ON DELETE CASCADE,
+			key_version INT NOT NULL,
+			activity_type TEXT NOT NULL,
+			severity TEXT NOT NULL,
+			description TEXT NOT NULL,
+			ip_address INET,
+			user_agent TEXT,
+			metadata JSONB,
+			resolved BOOLEAN DEFAULT FALSE,
+			created_at TIMESTAMP DEFAULT NOW(),
+			resolved_at TIMESTAMP
+		)`,
 
 		// Foreign keys
 
 		// Indexes
 		`CREATE INDEX IF NOT EXISTS idx_agent_keys_identity ON agent_keys(identity_token)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_keys_active ON agent_keys(agent_id, is_active)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_keys_version ON agent_keys(agent_id, version)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_keys_expires ON agent_keys(expires_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_heartbeats_agent ON agent_heartbeats(agent_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_key_ops_agent ON key_operation_logs(agent_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_key_ops_operation ON key_operation_logs(operation)`,
+		`CREATE INDEX IF NOT EXISTS idx_key_ops_created ON key_operation_logs(created_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_suspicious_agent ON suspicious_activities(agent_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_suspicious_type ON suspicious_activities(activity_type)`,
+		`CREATE INDEX IF NOT EXISTS idx_suspicious_severity ON suspicious_activities(severity)`,
+		`CREATE INDEX IF NOT EXISTS idx_suspicious_resolved ON suspicious_activities(resolved)`,
 	}
 
 	for _, q := range queries {
